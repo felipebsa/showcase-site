@@ -130,7 +130,7 @@ const letras = [...'FELIPE BARBOSA'];
 
 <script>
   import { gsap, ScrollTrigger, reduzido } from '../scripts/rolagem';
-  import { capaParada, continuas } from '../scripts/capas';
+  import { capaParada, continua } from '../scripts/capas';
   import { criarVidro, type Estado } from '../scripts/vidro';
   import { projetos } from '../data/projetos';
 
@@ -242,7 +242,7 @@ const letras = $$('h1 .l');
       e.mx += (alvoX - e.mx) * 0.07; e.forca += (alvoForca - e.forca) * 0.05;
       // A animação conta o tempo desde que a capa apareceu. A que está saindo fica como estava.
       const k = Math.min(1, Math.max(0, (t - desde - 0.35) / 5.5));
-      e.q[para] = continuas.has(projetos[para].capa ?? '') ? Math.max(0, t - desde - 0.2) : 1 - (1 - k) ** 1.6;
+      e.q[para] = continua(projetos[para]) ? Math.max(0, t - desde - 0.2) : 1 - (1 - k) ** 1.6;
       if (y < palco.offsetTop + palco.offsetHeight) vidro.desenhar(e, de, para, t);
     });
     addEventListener('resize', vidro.medir);

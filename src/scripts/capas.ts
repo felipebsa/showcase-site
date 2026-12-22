@@ -1,7 +1,7 @@
 // Capas animadas dos projetos. Cada uma se desenha num canvas do tamanho da tela,
 // recebe `p` (0 no começo, 1 no fim) e vira textura do vidro. Quem conta o tempo é a página:
 // a cena começa quando a capa aparece, então rolar rápido não pula a animação.
-// Exceção: as capas em `continuas` seguem se mexendo enquanto estão na tela.
+// Exceção: as capas em `continuas`, e as fotos com sujeira, seguem se mexendo enquanto estão na tela.
 // As cores de cada capa ficam no topo do bloco dela.
 import RUA from '../desenhos/nidaris-rua.svg?raw';
 
@@ -41,17 +41,27 @@ function nidaris(): Capa {
     [75, 166, 'Alugado', 'Alugado'], [217, 158, 'Vago', 'Alugado'], [354, 190, 'Alugado', 'Alugado'], [482, 140, 'Vence em 12 dias', 'Renovado'], [626, 174, 'Alugado', 'Alugado'],
     [772, 178, 'Vago', 'Alugado'], [912, 166, 'Alugado', 'Alugado'], [1050, 180, 'Vence em 12 dias', 'Renovado'], [1175, 142, 'Alugado', 'Alugado'],
   ];
-  const NINHO = 1292, POUSO = -268, IDA = 6, VOLTA = 5.4, PARADO = 2.2, VOLTAS = IDA + VOLTA + PARADO, FIM_RUA = 40;
+  const NINHO = 1292, POUSO = -268, IDA = 6, VOLTA = 5.4, PARADO = 5.4, ANTES = 3, // ANTES: o primeiro tempo pousado, antes de sair voando
+     VOLTAS = IDA + VOLTA + PARADO, FIM_RUA = 40;
   const altura = (x: number) => -246 - Math.sin(x / 95) * 13; // voo ondulado, por cima das placas
   const avanco = (k: number) => k - Math.sin(2 * Math.PI * k) / (2 * Math.PI) * 0.7;
+  /** Pousado, ele dá um pulinho para o lado, vira rápido, e volta. t: 0 a 1 do tempo parado; n muda o lado e o ritmo de cada vez. */
+  function pousado(t: number, dura: number, n: number) {
+    const r = t * dura, acaso = Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1, d = n % 2 ? -13 : 13, a = dura * (0.17 + acaso * 0.06), b = dura * (0.66 + acaso * 0.07);
+    const vai = trecho(r, a, a + 0.3), volta = trecho(r, b, b + 0.3), salto = Math.sin(vai * Math.PI) + Math.sin(volta * Math.PI);
+    const lado = 1 - 2 * suave(trecho(r, a + 0.55, a + 0.7)) + 2 * suave(trecho(r, b - 0.45, b - 0.3));
+    const agacha = [a, b].reduce((v, i) => v + Math.sin(trecho(r, i - 0.12, i) * Math.PI) * 0.07 + Math.sin(trecho(r, i + 0.3, i + 0.48) * Math.PI) * 0.08, 0);
+    return { dx: d * (suave(vai) - suave(volta)), pulo: salto * 8, lado, agacha };
+  }
   /** Onde o pássaro está `s` segundos depois de sair do ninho. lado: 1 olha para a esquerda, -1 para a direita. */
   function voo(s: number) {
+    if (s < 0) return { x: NINHO, y: POUSO, ar: 0, ...pousado(1 + s / ANTES, ANTES, 0) };
     const r = s % VOLTAS;
-    if (r > IDA + VOLTA) return { x: NINHO, y: POUSO, lado: 1, ar: 0 };
+    if (r > IDA + VOLTA) return { x: NINHO, y: POUSO, ar: 0, ...pousado((r - IDA - VOLTA) / PARADO, PARADO, Math.floor(s / VOLTAS) + 1) };
     const indo = r < IDA, k = indo ? r / IDA : (r - IDA) / VOLTA, x = indo ? NINHO + (FIM_RUA - NINHO) * avanco(k) : FIM_RUA + (NINHO - FIM_RUA) * avanco(k);
     const perto = suave(trecho(x, NINHO - 170, NINHO)); // sobe um pouco antes e pousa por cima do ninho
     const lado = indo ? 1 - 2 * suave(trecho(r, IDA - 0.35, IDA)) : -1 + 2 * suave(trecho(r, IDA + VOLTA - 0.3, IDA + VOLTA));
-    return { x, y: altura(x) * (1 - perto) + POUSO * perto - Math.sin(perto * Math.PI) * 34, lado, ar: indo ? suave(k / 0.06) : suave((1 - k) / 0.06) };
+    return { x, y: altura(x) * (1 - perto) + POUSO * perto - Math.sin(perto * Math.PI) * 34, lado, ar: indo ? suave(k / 0.06) : suave((1 - k) / 0.06), dx: 0, pulo: 0, agacha: 0 };
   }
   // Em que instante da ida ele passa por cima de cada casa.
   const PASSA = CASAS.map(([x]) => { let a = 0, b = IDA; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (voo(m).x > x) a = m; else b = m; } return a; });
@@ -60,10 +70,10 @@ function nidaris(): Capa {
 
   function passaro(c: CanvasRenderingContext2D, s: number, v: ReturnType<typeof voo>) {
     const bate = Math.sin(s * 15) * (0.75 + 0.25 * Math.sin(s * 1.7));
-    c.save(); c.translate(v.x, v.y - bate * 3 * v.ar); c.scale(1.75 * v.lado, 1.75); c.rotate(-0.5 * v.ar); c.translate(2, 56 + 18 * v.ar);
+    c.save(); c.translate(v.x + v.dx, v.y - v.pulo - bate * 3 * v.ar); c.scale(1.75 * v.lado, 1.75 * (1 - v.agacha)); c.rotate(-0.5 * v.ar); c.translate(2, 56 + 18 * v.ar);
     c.lineJoin = c.lineCap = 'round';
     const bater = (atras: boolean) => {
-      c.save(); c.translate(-6, -77); c.rotate(v.ar * (atras ? -0.95 : -0.75) + v.ar * bate * 0.85); c.scale(1 + 0.45 * v.ar, 1 + 0.3 * v.ar); c.translate(6, 77);
+      c.save(); c.translate(-6, -77); c.rotate(v.ar * (atras ? -0.95 : -0.75) + v.ar * bate * 0.85 - v.pulo * 0.025); c.scale(1 + 0.45 * v.ar, 1 + 0.3 * v.ar); c.translate(6, 77);
       c.fillStyle = atras ? COR.barro : COR.creme; c.fill(asa); c.strokeStyle = COR.ceu; c.lineWidth = 0.72; c.stroke(asa); if (!atras) { c.lineWidth = 0.5; c.stroke(penas); } c.restore();
     };
     if (v.ar > 0.05) bater(true);
@@ -73,12 +83,13 @@ function nidaris(): Capa {
   }
 
   return {
-    parada: 3.1,
+    parada: 3.1 + ANTES,
     pronta: rua.decode().catch(() => {}),
-    pintar(c, w, h, s, textos = 1) {
+    pintar(c, w, h, tempo, textos = 1) {
+      const s = tempo - ANTES;
       const est = w < h, u = est ? w / 360 : Math.min(w / 1080, h / 590), base = h * (est ? 0.535 : 0.66), vista = w / u, v = voo(s);
       // a câmera acompanha o pássaro com folga e nunca passa das pontas da rua
-      const olha = v.x + (est ? -0.1 * vista * v.lado : 0), esq = vista >= 1400 ? 660 - vista / 2 : lim(olha - vista / 2, -40, 1360 - vista);
+      const olha = v.x + (est ? -0.1 * vista * (v.ar ? v.lado : 1) : 0), esq = vista >= 1400 ? 660 - vista / 2 : lim(olha - vista / 2, -40, 1360 - vista);
       c.fillStyle = COR.ceu; c.fillRect(0, 0, w, h);
       c.save(); c.translate(0, base); c.scale(u, u); c.translate(-esq, 0);
       if (!pronta || pronta.width !== Math.round(1400 * u)) {
@@ -143,6 +154,37 @@ function agenda(): Capa {
   };
 }
 
+/* ---------- Nippon: a logo vai sujando e uma linha reta de luz limpa ---------- */
+const SUJA = 4.2, LIMPA = 2.2, DESCANSO = 5.5;
+/** Andamento da sujeira em segundos. 0 é logo limpa: a página mostra a foto e não redesenha nada. */
+export const andamentoSujeira = (s: number) => { const r = (s - 0.5) % (SUJA + LIMPA + DESCANSO); return r > 0 && r < SUJA + LIMPA ? r : 0; };
+/** Desenha a sujeira sobre a foto, que ocupa o retângulo x, y, w, h. `poeira` e `respingos` são o recorte da logo dentro da foto de 1600x900. */
+export function sujar(c: CanvasRenderingContext2D, rasc: HTMLCanvasElement, poeira: HTMLImageElement, respingos: HTMLImageElement, r: number, x: number, y: number, w: number, h: number) {
+  const k = w / 1600, a = 720 * k, b = 488 * k, INCLINA = 0.176; // a inclinação das letras
+  // onde a linha está, na altura do meio da logo, em pixels da foto; ela atravessa a capa inteira
+  const linha = (suave(trecho(r, SUJA, SUJA + LIMPA)) * 1.1 - 0.05) * w, noTopo = linha - 440 * k + (b / 2) * INCLINA;
+  rasc.width = Math.ceil(a); rasc.height = Math.ceil(b);
+  const t = rasc.getContext('2d')!;
+  t.globalAlpha = suave(trecho(r, 0, 2.6)); t.drawImage(poeira, 0, 0, a, b);
+  t.globalAlpha = suave(trecho(r, 0.9, 2.7)); t.drawImage(respingos, 0, 0, a, b);
+  if (r > SUJA) {
+    t.globalAlpha = 1; t.globalCompositeOperation = 'destination-out';
+    t.beginPath(); t.moveTo(-w, 0); t.lineTo(noTopo, 0); t.lineTo(noTopo - b * INCLINA, b); t.lineTo(-w, b); t.fill();
+  }
+  c.drawImage(rasc, x + 440 * k, y + 120 * k);
+  if (r > SUJA) {
+    // a linha: reta, com um rastro curto de luz do lado já limpo; as pontas somem nas bordas da foto
+    const larga = 80 * k;
+    rasc.width = Math.ceil(larga); rasc.height = Math.ceil(h);
+    let g = t.createLinearGradient(0, 0, larga, 0); g.addColorStop(0, 'rgba(255,250,240,0)'); g.addColorStop(0.93, 'rgba(255,250,240,0.16)'); g.addColorStop(0.95, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0.9)');
+    t.fillStyle = g; t.fillRect(0, 0, larga, h); t.globalCompositeOperation = 'destination-in';
+    g = t.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'transparent'); g.addColorStop(0.14, '#000'); g.addColorStop(0.72, '#000'); g.addColorStop(1, 'transparent');
+    t.fillStyle = g; t.fillRect(0, 0, larga, h);
+    c.save(); c.translate(x + linha, y + 364 * k); c.transform(1, 0, -INCLINA, 1, 0, 0); c.drawImage(rasc, -larga, -364 * k); c.restore();
+  }
+}
+
 export const capas: Record<string, () => Capa> = { nidaris, agenda };
 /** Capas que não terminam: recebem os segundos desde que apareceram, em vez de 0 a 1. */
-export const continuas = new Set(['nidaris']);
+const continuas = new Set(['nidaris']);
+export const continua = (p: { capa?: string; sujeira?: boolean }) => !!p.sujeira || continuas.has(p.capa ?? '');

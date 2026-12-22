@@ -1,5 +1,5 @@
 // Vidro canelado: uma imagem vista por ripas verticais que refratam, abrem e trocam.
-import { capas, continuas, type Capa } from './capas';
+import { andamentoSujeira, capas, continua, sujar, type Capa } from './capas';
 import type { Projeto } from '../data/projetos';
 
 const VERT = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
@@ -82,35 +82,48 @@ export async function criarVidro(tela: HTMLCanvasElement, fontes: Projeto[], cor
     return t;
   };
   const enviar = (t: WebGLTexture, o: TexImageSource) => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, o); };
-  interface Foto extends Tex { im: HTMLImageElement }
+  /** pronta: o que está na textura (a foto ou ela já enquadrada). area: onde a foto fica dentro disso. */
+  interface Foto extends Tex { im: HTMLImageElement; pronta: HTMLImageElement | HTMLCanvasElement; area: [number, number, number, number] }
+  const imagem = async (src: string) => { const im = new Image(); im.src = src; await im.decode(); return im; };
   const foto = (src: string) => new Promise<Foto>((ok, erro) => {
     const im = new Image();
-    im.onload = () => ok({ t: textura(), w: 1, h: 1, im });
+    im.onload = () => ok({ t: textura(), w: 1, h: 1, im, pronta: im, area: [0, 0, im.naturalWidth, im.naturalHeight] });
     im.onerror = erro; im.src = src;
   });
   // Em tela em pé o carro inteiro precisa caber: a foto fica na largura e some no escuro da oficina.
   function enquadrar(f: Foto, faixa: [number, number] | undefined, w: number, h: number) {
-    if (w >= h || !faixa) { if (f.w !== f.im.naturalWidth) { enviar(f.t, f.im); f.w = f.im.naturalWidth; f.h = f.im.naturalHeight; } return; }
+    if (w >= h || !faixa) { if (f.w !== f.im.naturalWidth) { enviar(f.t, f.im); f.w = f.im.naturalWidth; f.h = f.im.naturalHeight; f.pronta = f.im; f.area = [0, 0, f.w, f.h]; } return; }
     const c = document.createElement('canvas'), x = c.getContext('2d', { alpha: false })!; c.width = w; c.height = h;
     const [a, b] = faixa, lw = w / (b - a), lh = lw * f.im.naturalHeight / f.im.naturalWidth, y = h * 0.335 - lh * 0.5, cor = '10,14,15';
     x.fillStyle = `rgb(${cor})`; x.fillRect(0, 0, w, h); x.drawImage(f.im, -a * lw, y, lw, lh);
     for (const [de, ate] of [[y - 1, y + lh * 0.24], [y + lh + 1, y + lh * 0.72]]) { const g = x.createLinearGradient(0, de, 0, ate); g.addColorStop(0, `rgb(${cor})`); g.addColorStop(1, `rgba(${cor},0)`); x.fillStyle = g; x.fillRect(0, Math.min(de, ate), w, Math.abs(ate - de)); }
-    enviar(f.t, c); f.w = w; f.h = h;
+    enviar(f.t, c); f.w = w; f.h = h; f.pronta = c; f.area = [-a * lw, y, lw, lh];
   }
 
   // Fotos viram texturas fixas; uma cena animada redesenha o próprio canvas só quando o andamento muda.
   class Cena {
-    foto?: Foto; abertura?: Foto; capa?: Capa; tela?: HTMLCanvasElement; tex?: Tex; ultimo = -1; textos = -1;
+    foto?: Foto; abertura?: Foto; capa?: Capa; tela?: HTMLCanvasElement; tex?: Tex; ultimo = -1; textos = -1; rasc?: HTMLCanvasElement; manchas?: HTMLImageElement[];
     continua: boolean;
-    constructor(public p: Projeto) { this.continua = continuas.has(p.capa ?? ''); }
+    constructor(public p: Projeto) { this.continua = continua(p); }
     async abrir() {
-      if (!this.p.capa) { this.foto = await foto((tela.clientWidth < tela.clientHeight && this.p.imgCelular) || this.p.img!); if (this.p.abertura) this.abertura = await foto(this.p.abertura.img); return this; }
+      if (!this.p.capa) { this.foto = await foto((tela.clientWidth < tela.clientHeight && this.p.imgCelular) || this.p.img!); if (this.p.abertura) this.abertura = await foto(this.p.abertura.img);
+        if (this.p.sujeira) { this.manchas = await Promise.all(['img/nippon-poeira.webp', 'img/nippon-respingos.webp'].map(imagem)); this.tela = document.createElement('canvas'); this.rasc = document.createElement('canvas'); this.tex = { t: textura(), w: 1, h: 1 }; }
+        return this; }
       this.capa = capas[this.p.capa](); await this.capa.pronta; this.tela = document.createElement('canvas'); this.tex = { t: textura(), w: 1, h: 1 };
       return this;
     }
-    medir(w: number, h: number) { if (this.foto) enquadrar(this.foto, this.p.celular, w, h); if (this.abertura) enquadrar(this.abertura, this.p.abertura!.celular, w, h); if (this.tela && (this.tela.width !== w || this.tela.height !== h)) { this.tela.width = w; this.tela.height = h; this.ultimo = -1; } }
+    medir(w: number, h: number) { if (this.foto) enquadrar(this.foto, this.p.celular, w, h); if (this.abertura) enquadrar(this.abertura, this.p.abertura!.celular, w, h); if (this.capa && this.tela && (this.tela.width !== w || this.tela.height !== h)) { this.tela.width = w; this.tela.height = h; this.ultimo = -1; } }
+    /** A foto com a sujeira por cima; limpa, é a própria foto. */
+    suja(r: number): Tex {
+      const f = this.foto!, t = this.tela!, x = this.tex!;
+      if (!r) return f;
+      if (t.width !== f.w || t.height !== f.h) { t.width = f.w; t.height = f.h; this.ultimo = -1; }
+      if (Math.abs(r - this.ultimo) > 0.03) { const c = t.getContext('2d', { alpha: false })!; c.drawImage(f.pronta, 0, 0); sujar(c, this.rasc!, this.manchas![0], this.manchas![1], r, ...f.area); enviar(x.t, t); x.w = f.w; x.h = f.h; this.ultimo = r; }
+      return x;
+    }
     /** A imagem da capa no andamento `q`. */
     ver(q: number, textos: number): Tex {
+      if (this.manchas) return this.suja(andamentoSujeira(q));
       if (!this.tex || !this.tela || !this.capa) return this.foto!;
       if (Math.abs(q - this.ultimo) > (this.continua ? 0.015 : 0.0004) || Math.abs(textos - this.textos) > 0.01) { this.textos = textos; this.capa.pintar(this.tela.getContext('2d', { alpha: false })!, this.tela.width, this.tela.height, q, textos); enviar(this.tex.t, this.tela); this.tex.w = this.tela.width; this.tex.h = this.tela.height; this.ultimo = q; }
       return this.tex;

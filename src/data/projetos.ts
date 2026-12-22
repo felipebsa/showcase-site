@@ -5,12 +5,14 @@
 // celular: opcional, para quando o assunto precisa caber inteiro na tela em pé. Diz que faixa da largura aparece, de 0 a 1.
 // imgCelular: opcional, outra foto para a tela em pé (use junto com celular).
 // marcaNaFoto: opcional, true quando a foto já traz o logo. O nome não é escrito de novo por cima.
+// sujeira: opcional, só para a foto da Nippon: a logo vai sujando e uma linha reta de luz limpa, de tempos em tempos.
+//   As manchas (nippon-poeira.webp e nippon-respingos.webp) são recortadas na logo; trocar a foto pede manchas novas.
 // abertura: opcional, outra foto só para as ripas da primeira tela. Ela vira a capa enquanto as ripas se abrem.
 // sombraCurta: opcional, escurece só atrás do texto e deixa o resto da capa com a cor cheia.
 // emblema: opcional, assina a cena com a marca do Nidaris (joão-de-barro em cima da casa) em vez do nome na letra do site.
 // alto: opcional, que altura da capa aparece nas ripas fechadas (0 embaixo, 1 em cima).
 // ativo: false esconde o projeto do site inteiro.
-export interface Projeto { ativo: boolean; nome: string; tipo: string; img?: string; celular?: [number, number]; imgCelular?: string; capa?: 'nidaris' | 'agenda'; marcaNaFoto?: boolean; sombraCurta?: boolean; emblema?: boolean; alto?: number; abertura?: { img: string; celular: [number, number] }; alt: string; texto: string; foco: number; links: { rotulo: string; href: string }[] }
+export interface Projeto { ativo: boolean; nome: string; tipo: string; img?: string; celular?: [number, number]; imgCelular?: string; capa?: 'nidaris' | 'agenda'; marcaNaFoto?: boolean; sujeira?: boolean; sombraCurta?: boolean; emblema?: boolean; alto?: number; abertura?: { img: string; celular: [number, number] }; alt: string; texto: string; foco: number; links: { rotulo: string; href: string }[] }
 
 const todos: Projeto[] = [
   {
@@ -23,7 +25,7 @@ const todos: Projeto[] = [
     links: [],
   },
   {
-    ativo: true, nome: 'Nippon Detail', tipo: 'Site e sistema', img: 'img/nippon-marca.webp', celular: [0.24, 0.76], marcaNaFoto: true, sombraCurta: true, foco: 0.5,
+    ativo: true, nome: 'Nippon Detail', tipo: 'Site e sistema', img: 'img/nippon-marca.webp', celular: [0.24, 0.76], marcaNaFoto: true, sujeira: true, sombraCurta: true, foco: 0.5,
     abertura: { img: 'img/nippon-eclipse.webp', celular: [0.12, 0.72] },
     alt: 'Logo da Nippon Detail sobre a fachada da loja, com um carro vermelho na frente',
     texto: 'Estética automotiva em Várzea Paulista. O pedido chega pelo site e a loja controla agenda, estoque e caixa.',
